@@ -14,6 +14,7 @@ version = "0.1.0"
 dependencies = [
  "icu_experimental",
  "icu_provider",
+ "proc-macro2",
  "quote",
  "serde",
  "serde_json",

@@ -13,10 +13,11 @@ mod cldr;
 pub fn currencies(_input: TokenStream) -> TokenStream {
     let data = cldr::currency_data();
     let names = cldr::display_names();
-    let rows = data
-        .current_codes()
-        .into_iter()
-        .map(|code| row(code, &data, &names));
+    let codes = data.current_codes();
+    let rows = codes.iter().map(|code| row(code, &data, &names));
+    let all = codes
+        .iter()
+        .map(|code| proc_macro2::Literal::byte_string(code.as_bytes()));
     let regions = data
         .region_currencies()
         .into_iter()
@@ -41,6 +42,9 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
 
         impl Currency {
             pub const GENERIC_SYMBOL: &str = "\u{a4}"; // ¤
+
+            /// All current currencies, ordered by ISO 4217 code.
+            pub const ALL: &'static [Self] = &[#(Self(*#all)),*];
 
             const TABLE: &'static [CurrencyRow] = &[#(#rows),*];
             const REGIONS: &'static [(&'static str, &'static str)] = &[#(#regions),*];

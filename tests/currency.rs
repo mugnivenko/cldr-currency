@@ -67,6 +67,16 @@ fn try_from_rejects_unknown_code() {
 }
 
 #[test]
+fn all_lists_current_currencies() {
+    let all = Currency::ALL;
+
+    let codes: Vec<&str> = all.iter().map(Currency::code).collect();
+
+    assert!(codes.contains(&"EUR"));
+    assert!(!codes.contains(&"DEM"));
+}
+
+#[test]
 fn code_round_trips() {
     let euro = currency("EUR");
 
