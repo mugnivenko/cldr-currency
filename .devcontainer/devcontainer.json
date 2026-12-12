@@ -1,0 +1,4 @@
+{
+  "name": "currency-cldr",
+  "image": "mcr.microsoft.com/devcontainers/rust:2-1-trixie"
+}
