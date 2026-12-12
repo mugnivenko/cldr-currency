@@ -32,6 +32,41 @@ fn new_rejects_unknown_code() {
 }
 
 #[test]
+fn from_code_returns_currency() {
+    let code = "IDR";
+
+    let currency = Currency::from_code(code);
+
+    assert_eq!(currency.code(), "IDR");
+}
+
+#[test]
+#[should_panic(expected = "unknown currency code: XYZ")]
+fn from_code_panics_on_unknown_code() {
+    let code = "XYZ";
+
+    Currency::from_code(code);
+}
+
+#[test]
+fn try_from_accepts_current_code() {
+    let code = "EUR";
+
+    let currency = Currency::try_from(code);
+
+    assert_eq!(currency, Ok(self::currency("EUR")));
+}
+
+#[test]
+fn try_from_rejects_unknown_code() {
+    let code = "XYZ";
+
+    let currency = Currency::try_from(code);
+
+    assert_eq!(currency, Err(UnknownCurrency));
+}
+
+#[test]
 fn code_round_trips() {
     let euro = currency("EUR");
 

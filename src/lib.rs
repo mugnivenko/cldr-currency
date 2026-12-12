@@ -50,6 +50,14 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
                 Self::TABLE.binary_search_by_key(&code, |row| row.code).ok()
                     .map(|_| Self(code.as_bytes().try_into().unwrap()))
             }
+            /// Returns the currency for an ISO 4217 code.
+            ///
+            /// # Panics
+            ///
+            /// Panics if `code` is unknown or historic. Use [`Self::new`] to handle that case.
+            pub fn from_code(code: &str) -> Self {
+                Self::new(code).unwrap_or_else(|| panic!("unknown currency code: {code}"))
+            }
             /// ISO 4217 code, e.g. `"USD"`.
             pub fn code(&self) -> &str { std::str::from_utf8(&self.0).unwrap() }
 
@@ -86,6 +94,26 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
             fn row(&self) -> &'static CurrencyRow {
                 let index = Self::TABLE.binary_search_by_key(&self.code(), |row| row.code).unwrap();
                 &Self::TABLE[index]
+            }
+        }
+
+        /// Error for a code that is not a current CLDR currency.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct UnknownCurrency;
+
+        impl std::fmt::Display for UnknownCurrency {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("unknown currency code")
+            }
+        }
+
+        impl std::error::Error for UnknownCurrency {}
+
+        impl TryFrom<&str> for Currency {
+            type Error = UnknownCurrency;
+
+            fn try_from(code: &str) -> Result<Self, Self::Error> {
+                Self::new(code).ok_or(UnknownCurrency)
             }
         }
     }.into()
