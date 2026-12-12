@@ -63,7 +63,7 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
                 Self::new(code).unwrap_or_else(|| panic!("unknown currency code: {code}"))
             }
             /// ISO 4217 code, e.g. `"USD"`.
-            pub fn code(&self) -> &str { std::str::from_utf8(&self.0).unwrap() }
+            pub fn code(&self) -> &'static str { self.row().code }
 
             /// Number of fraction digits, e.g. 2 for USD, 0 for JPY.
             pub fn minor_units(&self) -> u8 { self.row().minor_units }
@@ -75,20 +75,20 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
             pub fn cash_rounding(&self) -> u8 { self.row().cash_rounding }
 
             /// English display name, e.g. `"Euro"`.
-            pub fn name(&self) -> &str { self.row().name }
+            pub fn name(&self) -> &'static str { self.row().name }
             /// English plural form: singular if `one`, otherwise plural. Falls back to [`Self::name`].
-            pub fn plural_name(&self, one: bool) -> &str {
+            pub fn plural_name(&self, one: bool) -> &'static str {
                 if one { self.row().name_one } else { self.row().name_other }
             }
             /// English symbol, e.g. `"€"`. Falls back to the ISO code.
-            pub fn symbol(&self) -> &str { self.row().symbol }
+            pub fn symbol(&self) -> &'static str { self.row().symbol }
             /// Narrow symbol, e.g. `"₴"`. Falls back to [`Self::GENERIC_SYMBOL`].
             pub fn narrow_symbol(&self) -> &'static str {
                 self.row().narrow_symbol.unwrap_or(Self::GENERIC_SYMBOL)
             }
 
             /// Regions where the currency is current legal tender, as ISO 3166 codes.
-            pub fn regions(&self) -> impl Iterator<Item = &str> { self.row().regions.iter().copied() }
+            pub fn regions(&self) -> impl Iterator<Item = &'static str> { self.row().regions.iter().copied() }
             /// Primary current currency of a region, or `None` if the region is unknown.
             pub fn for_region(region: &str) -> Option<Self> {
                 let index = Self::REGIONS.binary_search_by_key(&region, |&(region, _)| region).ok()?;
@@ -96,7 +96,7 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
             }
 
             fn row(&self) -> &'static CurrencyRow {
-                let index = Self::TABLE.binary_search_by_key(&self.code(), |row| row.code).unwrap();
+                let index = Self::TABLE.binary_search_by_key(&self.0.as_slice(), |row| row.code.as_bytes()).unwrap();
                 &Self::TABLE[index]
             }
         }
