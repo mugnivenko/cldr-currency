@@ -13,21 +13,19 @@ mod cldr;
 pub fn currencies(_input: TokenStream) -> TokenStream {
     let data = cldr::currency_data();
     let names = cldr::display_names();
-    let codes = data.current_codes();
+    let codes: Vec<&str> = data.current_codes().into_iter().collect();
     let rows = codes.iter().map(|code| row(code, &data, &names));
-    let all = codes
-        .iter()
-        .map(|code| proc_macro2::Literal::byte_string(code.as_bytes()));
-    let regions = data
-        .region_currencies()
-        .into_iter()
-        .map(|(region, code)| quote!((#region, #code)));
+    let indexes = (0..codes.len()).map(index);
+    let regions = data.region_currencies().into_iter().map(|(region, code)| {
+        let position = codes.binary_search(&code).expect("region currency is current");
+        let index = index(position);
+        quote!((#region, #index))
+    });
     quote! {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-        pub struct Currency([u8; 3]);
+        #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct Currency(u16);
 
         struct CurrencyRow {
-            code: &'static str,
             minor_units: u8,
             cash_minor_units: u8,
             rounding: u8,
@@ -44,15 +42,16 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
             pub const GENERIC_SYMBOL: &str = "\u{a4}"; // ¤
 
             /// All current currencies, ordered by ISO 4217 code.
-            pub const ALL: &'static [Self] = &[#(Self(*#all)),*];
+            pub const ALL: &'static [Self] = &[#(Self(#indexes)),*];
 
+            const CODES: &'static [&'static str] = &[#(#codes),*];
             const TABLE: &'static [CurrencyRow] = &[#(#rows),*];
-            const REGIONS: &'static [(&'static str, &'static str)] = &[#(#regions),*];
+            const REGIONS: &'static [(&'static str, u16)] = &[#(#regions),*];
 
             /// Returns the currency for an ISO 4217 code, or `None` if it is unknown or historic.
             pub fn new(code: &str) -> Option<Self> {
-                Self::TABLE.binary_search_by_key(&code, |row| row.code).ok()
-                    .map(|_| Self(code.as_bytes().try_into().unwrap()))
+                let position = Self::CODES.binary_search(&code).ok()?;
+                u16::try_from(position).ok().map(Self)
             }
             /// Returns the currency for an ISO 4217 code.
             ///
@@ -63,7 +62,7 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
                 Self::new(code).unwrap_or_else(|| panic!("unknown currency code: {code}"))
             }
             /// ISO 4217 code, e.g. `"USD"`.
-            pub fn code(&self) -> &'static str { self.row().code }
+            pub fn code(&self) -> &'static str { Self::CODES[usize::from(self.0)] }
 
             /// Number of fraction digits, e.g. 2 for USD, 0 for JPY.
             pub fn minor_units(&self) -> u8 { self.row().minor_units }
@@ -91,13 +90,19 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
             pub fn regions(&self) -> impl Iterator<Item = &'static str> { self.row().regions.iter().copied() }
             /// Primary current currency of a region, or `None` if the region is unknown.
             pub fn for_region(region: &str) -> Option<Self> {
-                let index = Self::REGIONS.binary_search_by_key(&region, |&(region, _)| region).ok()?;
-                Self::new(Self::REGIONS[index].1)
+                let position = Self::REGIONS.binary_search_by_key(&region, |&(region, _)| region).ok()?;
+                Some(Self(Self::REGIONS[position].1))
             }
 
             fn row(&self) -> &'static CurrencyRow {
-                let index = Self::TABLE.binary_search_by_key(&self.0.as_slice(), |row| row.code.as_bytes()).unwrap();
+                let index = usize::from(self.0);
                 &Self::TABLE[index]
+            }
+        }
+
+        impl std::fmt::Debug for Currency {
+            fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.debug_tuple("Currency").field(&self.code()).finish()
             }
         }
 
@@ -121,6 +126,10 @@ pub fn currencies(_input: TokenStream) -> TokenStream {
             }
         }
     }.into()
+}
+
+fn index(position: usize) -> u16 {
+    u16::try_from(position).expect("fewer than 65536 currencies")
 }
 
 fn row(
@@ -150,7 +159,6 @@ fn row(
 
     quote! {
         CurrencyRow {
-            code: #code,
             minor_units: #minor_units,
             cash_minor_units: #cash_minor_units,
             rounding: #rounding,
